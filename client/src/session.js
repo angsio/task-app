@@ -5,13 +5,7 @@ export const toLogin = () => {
     window.location.href = `${AUTH}/login?next=${encodeURIComponent(window.location.href)}`
 }
 
-/*
-  Is the session still alive?
-
-  In:  nothing; the shared cookie travels on its own
-  Out: Promise<boolean>. True if unreachable, because a network blip should not
-       throw someone out of a board they are looking at.
-*/
+// () -> Promise<boolean>, checks if session is active (returns true on network failure)
 export const stillSignedIn = async () => {
     try {
         const response = await fetch(`${AUTH}/auth/me`, { credentials: 'include' })

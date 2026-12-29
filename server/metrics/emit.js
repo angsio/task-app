@@ -11,7 +11,6 @@ const SALT = process.env.METRICS_SALT ?? ''
 const ENV = process.env.NODE_ENV ?? 'development'
 const ENABLED = process.env.METRICS_ENABLED !== '0'
 
-// The only switch that lets user or model text reach disk.
 export const LOG_CONTENT = process.env.METRICS_LOG_CONTENT === '1'
 
 const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.jsonl$/
@@ -51,7 +50,6 @@ const streamFor = (day) => {
     stream.on('error', disable)
     openDay = day
 
-    // A file that will not delete is not a reason to stop recording.
     try {
         prune(day)
     } catch (error) {
@@ -61,14 +59,7 @@ const streamFor = (day) => {
     return stream
 }
 
-/*
-  Write one event. The only function in the subsystem that touches disk.
-
-  In:  event   string, the event name
-       fields  object, everything specific to it; must carry runId
-
-  Out: void. Never throws, never awaits, never blocks the caller.
-*/
+// (event: string, fields?: object) -> void, appends one JSONL metric record
 export const emit = (event, fields = {}) => {
     if (!ENABLED || broken) return
 
@@ -85,14 +76,12 @@ export const emit = (event, fields = {}) => {
 // () -> string, groups every event from one turn or one eval sweep.
 export const newRunId = () => randomUUID()
 
-// (owner) -> string, twelve hex characters. Salted, because account ids are
-// short enough to be recovered from an unsalted hash.
+// (owner: string) -> string | null, 12-char salted SHA-256 hash
 export const hashOwner = (owner) => (owner
     ? createHash('sha256').update(`${SALT}:${owner}`).digest('hex').slice(0, 12)
     : null)
 
-// (error) -> string | null, the errno from anywhere in the cause chain.
-// Bounded, because a cause chain is not guaranteed acyclic.
+// (error) -> string | null, first POSIX errno in cause chain
 const errnoOf = (error) => {
     let node = error
 
@@ -104,12 +93,7 @@ const errnoOf = (error) => {
     return null
 }
 
-/*
-  (error) -> string, a short cause code such as net_ECONNREFUSED or upstream_429.
-
-  Codes, never messages: a validation message repeats the value that failed,
-  which is user content.
-*/
+// (error) -> string, short cause code (e.g. net_ECONNREFUSED, upstream_429)
 export const causeOf = (error) => {
     if (!error) return 'unknown'
 

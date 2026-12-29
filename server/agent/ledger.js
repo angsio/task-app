@@ -26,33 +26,20 @@ const FAILED_REPLY = {
     error: 'This action failed partway and was not retried, because repeating it could duplicate what it had already written. Tell the user it did not complete, and that asking again will start a fresh one.',
 }
 
-// (record, outcome) -> Promise<void>, marks the record done and saves what the
-// call produced, as plain JSON.
+// (record, outcome) -> Promise<void>, stores final tool outcome
 const store = async (record, outcome) => {
     record.status = 'done'
     record.outcome = JSON.parse(JSON.stringify(outcome))
     await record.save()
 }
 
-// (callIds: string[], owner: string) -> Promise<void>
-// Drops the records for calls whose work was rolled back. They did not happen,
-// so sending them again has to run them rather than replay a stored outcome.
+// (callIds: string[], owner: string) -> Promise<void>, removes rolled-back call records
 export const forget = async (callIds, owner) => {
     await ToolCall.deleteMany({ owner, callId: { $in: callIds } })
 }
 
-/*
-  Run a tool call at most once, ever.
-
-  In:  call   toolCall; its id is the key, and a resent transcript carries the
-              same id
-       owner  string, the signed-in user's id
-       run    () -> Promise<outcome>, called only if this call has not run
-
-  Out: Promise<outcome>, from run() the first time, from storage every time after
-*/
+// (call, owner, run) -> Promise<outcome>, executes once per (owner, call.id) and replays duplicates
 export const runOnce = async (call, owner, run) => {
-    // Claim it. Mongo throws 11000 if this call already has a record.
     let record = null
     try {
         record = await ToolCall.create({

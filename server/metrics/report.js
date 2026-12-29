@@ -3,14 +3,6 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/*
-  Reads the JSONL and prints. The only place that knows what the events mean.
-
-    node metrics/report.js [--days 7] [--kind runtime|eval|all]
-
-  What each number means, and what it cannot mean, is in README.md.
-*/
-
 const DIR = process.env.METRICS_DIR ?? join(dirname(fileURLToPath(import.meta.url)), 'data')
 const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.jsonl$/
 
@@ -38,8 +30,7 @@ const window = (days) => {
     return wanted
 }
 
-// () -> { events, files, malformed }. A half-written last line is expected after
-// a hard kill, so a bad line is counted rather than thrown on.
+// () -> { events, files, malformed }, parses daily JSONL files in window
 const read = () => {
     const wanted = window(DAYS)
     const events = []
@@ -50,8 +41,6 @@ const read = () => {
     try {
         names = readdirSync(DIR)
     } catch (error) {
-        // Nothing recorded yet is normal. Anything else is a real problem and
-        // must not be dressed up as an empty report.
         if (error.code !== 'ENOENT') throw error
 
         return { events, files, malformed }
@@ -76,8 +65,7 @@ const read = () => {
 
 /* ---------- arithmetic ---------- */
 
-// (values, p) -> the nearest-rank percentile, so every number printed is a
-// request that actually happened.
+// (values, p) -> nearest-rank percentile
 const pct = (values, p) => {
     if (!values.length) return null
 
@@ -121,8 +109,6 @@ const ms = (value) => (value === null || value === undefined ? '-' : `${Math.rou
 const pctText = (value) => (value === null ? '-' : `${(value * 100).toFixed(1)}%`)
 const num = (value, places = 0) => (value === null || value === undefined ? '-' : value.toFixed(places))
 
-// Exponent form below six places, so a real embedding total does not print as
-// "$0.000000" and read like a broken meter.
 const usd = (value) => {
     if (value === null || value === undefined) return 'not priced'
     if (value !== 0 && Math.abs(value) < 1e-6) return `$${value.toExponential(2)}`
@@ -143,8 +129,7 @@ const distribution = (counts, total, limit = 12) => {
 
 /* ---------- runtime ---------- */
 
-// (events) -> Map<runId, run>, one run per turn, rebuilt from events written
-// independently. Exposes a start with no end.
+// (events) -> Map<runId, run>, groups runtime events by turn
 const group = (events) => {
     const runs = new Map()
 
@@ -219,8 +204,6 @@ const cost = ({ ended }) => {
     if (!embedPriced.length) line('embedding cost', 'not priced - set METRICS_PRICE_EMBED_PER_MTOK')
     else line('embedding cost, window total', `${usd(sum(field(embedPriced, 'embedCostUsd')))}   (estimated)`)
 
-    // Only when both sides are priced: a total that omits one model still looks
-    // like an answer.
     if (chatPriced.length && embedPriced.length) {
         line('both models, window total', usd(sum(field(chatPriced, 'chatCostUsd')) + sum(field(embedPriced, 'embedCostUsd'))))
     }
@@ -237,9 +220,6 @@ const retrieval = ({ runs, ended, tools, gatedTools }) => {
     line('matches per search, mean', num(mean(field(searches, 'retrievedCount')), 2))
     line('searches per turn, mean', num(mean(ended.map(end => (end.tools ?? []).filter(tool => tool === 'find_tools').length)), 2))
 
-    // What retrieval offered against what the model did with it. A gated tool is
-    // retrieved in one turn and run in the next, under a different runId, so
-    // within one turn it always looks retrieved and unused.
     const offered = []
     const unused = []
     for (const run of runs) {
@@ -276,7 +256,6 @@ const confirmations = ({ confirmations: events }) => {
     line('issued, never answered', `${Math.max(0, issued - approved - declined)}   (window edges inflate this)`)
 }
 
-// Tool paths in call order: what the turn did, never what the user asked for.
 const intents = ({ ended }) => {
     head('TOP INTENTS')
 
@@ -297,7 +276,6 @@ const failures = ({ ended, models, tools, total }) => {
     distribution(causes, total)
 }
 
-// A floor, not a groundedness score. See README.md before quoting it.
 const grounding = ({ ended }) => {
     head('UNSUPPORTED TIME REFERENCES')
 
@@ -340,12 +318,9 @@ const runtimeReport = (events) => {
 
 /* ---------- eval ---------- */
 
-// Must match MAX_MATCHES in agent/tools/findTools.js: the number of tools a
-// real search returns, so accuracy is reported where it actually matters.
 const PRODUCTION_K = 3
 
-// (cases, ks) -> void, the k sweep. precision@k is capped at |expected| / k, so
-// with one right answer per case it cannot exceed 1/k; recall and MRR move.
+// (cases, ks) -> void, prints hit rate, recall@k, and precision@k table
 const sweep = (cases, ks) => {
     blank()
     console.log(`  ${'k'.padEnd(6)}${'hit rate'.padEnd(12)}${'recall@k'.padEnd(12)}${'precision@k'.padEnd(14)}above threshold`)
@@ -366,12 +341,7 @@ const sweep = (cases, ks) => {
     }
 }
 
-/*
-  (cases, k) -> void, accuracy for each tool at the k production uses.
-
-  Grouped by the tool that is correct, so a description that reads like another
-  tool's shows up as one bad row instead of being averaged away.
-*/
+// (cases, k) -> void, prints per-tool accuracy breakdown
 const perTool = (cases, k) => {
     const tools = new Set(cases.flatMap(event => event.expected))
 
@@ -393,8 +363,7 @@ const perTool = (cases, k) => {
     }
 }
 
-// (cases, k) -> void, every case whose tool was outside the top k, and what
-// came back instead.
+// (cases, k) -> void, prints cases missed at top k
 const misses = (cases, k) => {
     const missed = cases.filter(event => event.perK.find(score => score.k === k && !score.hit))
     if (!missed.length) return
@@ -410,15 +379,7 @@ const misses = (cases, k) => {
     }
 }
 
-/*
-  (cases, threshold) -> void, the requests no tool serves, split by kind.
-
-  unrelated  a different domain; the threshold is the right instrument and this
-             is a pass/fail rate
-  adjacent   scheduling words, no capability. Similarity cannot separate these
-             from real requests, so they are shown and deliberately not scored:
-             a rate here would report a design limit as a defect
-*/
+// (cases, threshold) -> void, prints out-of-catalogue rejection stats
 const rejections = (cases, threshold) => {
     if (!cases.length) return
 
@@ -448,7 +409,6 @@ const evalReport = (events) => {
     const cases = events.filter(event => event.event === 'eval.case')
     if (!cases.length) return console.log('\nNo eval runs in this window. Run: npm run eval')
 
-    // Newest run only: mixing two catalogues in one average hides a change.
     const latest = events.filter(event => event.event === 'eval.start').sort((a, b) => a.ts.localeCompare(b.ts)).at(-1)
     const run = cases.filter(event => event.runId === latest?.runId)
     const ok = run.filter(event => event.ok)

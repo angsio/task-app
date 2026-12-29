@@ -4,8 +4,7 @@ import { findThemeIds, formatInZone, timingProblem } from './utilities.js'
 
 const MODELS = { Task, Event, Reminder }
 
-// (item, timeZone: string) -> string, the item's timing in words, phrased per
-// itemType, for the confirmation the user reads before approving the write.
+// (item, timeZone: string) -> string, formats item timing for confirmation summary
 const timingText = (item, timeZone) => {
     if (item.itemType === 'Event') {
         return `${formatInZone(item.timeStart, timeZone)} to ${formatInZone(item.timeEnd, timeZone)}`
@@ -51,7 +50,6 @@ export const createItems = {
     run: async ({ items } = {}, ctx) => {
         const staged = []
 
-        // Every theme named in the batch, resolved in one query.
         const themeIds = await findThemeIds(items.map(item => item.theme), ctx)
 
         for (const item of items) {

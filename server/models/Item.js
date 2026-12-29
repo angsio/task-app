@@ -1,17 +1,11 @@
 import mongoose from 'mongoose'
 
 const itemSchema = new mongoose.Schema({
-    // Who this belongs to. Set from the session, never from the request body.
     owner: { type: String, required: true },
     title: { type: String, required: true, trim: true },
     theme: { type: mongoose.Schema.Types.ObjectId, ref: 'Theme', required: true },
 }, { timestamps: true, discriminatorKey: 'itemType' })
 
-/*
-  Reads are { owner }, { owner, itemType } and { owner, theme }, and the cascade
-  on a theme delete is { owner, theme }. A compound index serves any leading
-  subset of itself, so these two cover a plain { owner } lookup as well.
-*/
 itemSchema.index({ owner: 1, itemType: 1 })
 itemSchema.index({ owner: 1, theme: 1 })
 

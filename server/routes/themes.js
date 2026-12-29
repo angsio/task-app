@@ -6,13 +6,9 @@ import { ApiError } from '../errors.js'
 const router = express.Router()
 
 // (req) -> { _id, owner }
-// Matching on the owner too means a stranger's id is simply "not found" rather
-// than someone else's theme.
 const ownedBy = (req) => ({ _id: req.params.id, owner: req.user.id })
 
 // (body: object) -> object without `owner`
-// Ownership comes from the session, never the request, or a caller could hand
-// their theme to somebody else.
 const withoutOwner = ({ owner, ...fields }) => fields
 
 router.get('/', async (req, res) => {

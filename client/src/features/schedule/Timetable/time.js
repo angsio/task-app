@@ -34,17 +34,7 @@ export const weekDays = () => {
     })
 }
 
-/*
-  Place items on the timetable grid.
-
-  In:  items  item[] of any itemType
-  Out: Map<dayKey, placed[]>, each placed { item, style: { top, height } }
-       as CSS percentages of a full day.
-
-  An item with no time for its type is skipped. One with no end (a task or
-  reminder) is given a fixed slice so it stays visible, and one running past
-  midnight is clipped to its own day.
-*/
+// (items) -> Map<dayKey, { item, style: { top, height } }[]>
 export const layoutByDay = (items) => {
     const byDay = new Map()
 

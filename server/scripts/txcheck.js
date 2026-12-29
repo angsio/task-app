@@ -6,22 +6,6 @@ import { TOOLS } from '../agent/tools/index.js'
 import { ToolCall } from '../agent/ledger.js'
 import { Theme, Item } from '../models/index.js'
 
-/*
-  Exercise the approved-batch path against a real replica set.
-
-    node scripts/txcheck.js
-
-  Connects to the same cluster as the app under a scratch database name, so the
-  transaction behaviour is the real one and the real collections are untouched.
-  Drops the scratch database on the way out.
-
-  Covers what unit checks cannot: that a tool sees an earlier tool's uncommitted
-  write, that a failed batch leaves nothing behind, that the ledger forgets the
-  calls it rolled back, and that a tool which throws still unwinds.
-
-  Exits non-zero if any check fails.
-*/
-
 const OWNER = 'txcheck-owner'
 const DB = `${process.env.TXCHECK_DB ?? 'task-app-txcheck'}`
 
@@ -33,8 +17,7 @@ const call = (name, args) => ({
     function: { name, arguments: JSON.stringify(args) },
 })
 
-// () -> the minimum turn runBatch reads: where outcomes land, and the counters
-// the metrics seams add to.
+// () -> fresh minimal turn object for runBatch
 const newTurn = () => ({
     messages: [],
     documents: [],
@@ -71,9 +54,6 @@ await Promise.all([
     ToolCall.deleteMany({ owner: OWNER }),
 ])
 
-// A theme and the items that belong in it, in one approved batch, with the
-// items asked for first. Ordering has to reverse them, and create_items has to
-// see a theme that is written but not yet committed.
 console.log('one batch, items asked for before the theme they need')
 {
     const turn = newTurn()
@@ -98,7 +78,6 @@ console.log('one batch, items asked for before the theme they need')
     check('ledger recorded both calls', await ToolCall.countDocuments({ owner: OWNER }) === 2)
 }
 
-// The call that failed against the live database.
 console.log('\ndelete_items, qualified by theme')
 {
     const turn = newTurn()
@@ -111,8 +90,6 @@ console.log('\ndelete_items, qualified by theme')
     check('client cache got the removals', turn.removed.length === 2)
 }
 
-// A batch whose second call fails. The first genuinely writes, so this is the
-// half-applied state the whole design exists to prevent.
 console.log('\nsecond call fails, whole batch must unwind')
 {
     const turn = newTurn()
@@ -129,7 +106,6 @@ console.log('\nsecond call fails, whole batch must unwind')
     check('ledger forgot the rolled-back calls', await ToolCall.countDocuments({ owner: OWNER, callId: { $in: calls.map(c => c.id) } }) === 0)
 }
 
-// update_items moving an item into a theme created in the same transaction.
 console.log('\nupdate_items into a theme from the same uncommitted batch')
 {
     const turn = newTurn()
@@ -143,7 +119,6 @@ console.log('\nupdate_items into a theme from the same uncommitted batch')
     check('item moved into it', await Item.countDocuments({ owner: OWNER, theme: personal?._id }) === 1)
 }
 
-// A tool that throws rather than reporting an error still has to unwind.
 console.log('\na tool that throws mid-transaction')
 {
     const { TOOLS } = await import('../agent/tools/index.js')
@@ -167,8 +142,6 @@ console.log('\na tool that throws mid-transaction')
     check('ledger forgot it', await ToolCall.countDocuments({ owner: OWNER, callId: calls[0].id }) === 0)
 }
 
-// Several items sharing a title, a type and a theme. Nothing but the id tells
-// them apart, which is what a repeated meeting looks like.
 console.log('\nitems that share a title')
 {
     await runBatch(newTurn(), [call('create_items', {
@@ -198,21 +171,16 @@ console.log('\nitems that share a title')
     check('a made-up id is an error, not a crash', /No item with id/.test(repliesOf(bogus)[0].error ?? ''))
 }
 
-// Deleting a theme takes its items with it.
 console.log('\ndelete_themes cascades')
 {
     const turn = newTurn()
     await runBatch(turn, [call('delete_themes', { names: ['Work'] })], -1, true)
 
     const { themes, items } = await counts()
-    // Personal is left holding the item moved into it earlier plus the three
-    // that share a title.
     check('the Work theme and its items are gone', themes === 1 && items === 4, `${themes} themes, ${items} items`)
     check('client cache got theme and items', turn.removed.length === 3, `${turn.removed.length} removed`)
 }
 
-// Dropping straight after a commit can lose a race with the transactions that
-// just closed, which says nothing about the checks above.
 try {
     await mongoose.connection.dropDatabase()
 } catch {

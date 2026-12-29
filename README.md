@@ -3,11 +3,6 @@
 A scheduling board and weekly timetable for tasks, events and reminders, with an
 assistant that reads your schedule and asks before it changes anything.
 
-<!--
-  Screenshot goes here — the board with a few items, or the agent mid-confirmation:
-      ![Board](docs/board.png)
--->
-
 Live at [tasks.frangiclave.com](https://tasks.frangiclave.com). Sign-in is
 handled by [auth-hub](https://github.com/angsio/auth-hub), one account across
 every app on the domain.
@@ -15,7 +10,7 @@ every app on the domain.
 ## Stack
 
 React 19 · Vite 8 · react-router 7 · Tailwind 4 · Express 5 · Mongoose 9 ·
-MongoDB Atlas · Supabase pgvector for tool retrieval · a hosted chat model and a
+MongoDB Atlas · local in-memory cosine index for tool retrieval · a hosted chat model and a
 hosted embedding model, both behind Bedrock · Docker Compose and nginx on a
 Raspberry Pi 4B.
 
@@ -28,9 +23,10 @@ every description competes for attention in the same prompt.
 Here the model starts holding exactly one tool, `find_tools`. When it needs to
 touch the schedule it describes the capability it wants in plain words — "see
 what is already scheduled on a day", "create an event" — and that sentence is
-embedded and matched against the tool descriptions in pgvector. Only the nearest
-matches become callable, and they stay callable for the rest of the turn. It can
-search again at any step, which is what a read-then-write request needs.
+embedded and matched against the tool descriptions in a local JSON vector index
+(`agent/toolEmbeddings.json`). Only the nearest matches become callable, and
+they stay callable for the rest of the turn. It can search again at any step,
+which is what a read-then-write request needs.
 
 Eight tools are retrievable: list, create, update and delete, for items and for
 themes. `find_tools` itself is the ninth and is never retrieved, since it is the
@@ -122,7 +118,6 @@ not exist without one. Atlas is one by default.
 
 ```
 server/.env   PORT  MONGODB_URI  AUTH_URL  ALLOWED_ORIGINS
-              SUPABASE_URL  SUPABASE_SECRET_KEY
               AWS_MODELS_TOKEN  CHAT_URL  EMBED_URL
 
               METRICS_SALT  and the METRICS_* / EVAL_* settings in
@@ -134,5 +129,5 @@ client/.env   VITE_API_URL  VITE_AUTH_URL
 ```
 
 The server needs [auth-hub](https://github.com/angsio/auth-hub) running for
-`AUTH_URL` to answer, and Supabase needs a `tool_embeddings` table plus a
-`match_tools` function before `seedTools.js` has anywhere to write.
+`AUTH_URL` to answer, and `npm run seed` writes `agent/toolEmbeddings.json` so
+tool retrieval runs locally with zero external vector database dependency.

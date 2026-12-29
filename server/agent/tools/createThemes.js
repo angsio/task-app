@@ -2,8 +2,6 @@ import { Theme } from '../../models/index.js'
 
 import { findThemeIds } from './utilities.js'
 
-// What the board gives a theme created from the UI, so one made here looks the
-// same when the model names no colour.
 const DEFAULT_COLOR = '#f22742'
 
 export const createThemes = {
@@ -34,7 +32,6 @@ export const createThemes = {
     run: async ({ themes } = {}, ctx) => {
         const staged = []
 
-        // Every name in the batch, checked against the board in one query.
         const taken = await findThemeIds(themes.map(theme => theme.name), ctx)
 
         for (const theme of themes) {
@@ -49,7 +46,6 @@ export const createThemes = {
                 return { reply: { error: `Could not create "${name}": ${invalid.message}` } }
             }
 
-            // Staged names count as taken, so a batch cannot name one twice.
             taken.set(name.toLowerCase(), doc._id)
             staged.push(doc)
         }

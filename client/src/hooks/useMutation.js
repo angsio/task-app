@@ -2,17 +2,7 @@ import { useState } from 'react'
 import { useNotifications } from '../notifications'
 import { announceChange } from '../sync'
 
-/*
-  The generic WRITE. Runs only when you call mutate.
-
-  In:  asyncFn  (...args) -> Promise<any>. The HTTP verb lives inside it, so
-                this hook serves create, update and delete alike.
-
-  Out: { mutate, loading }
-       mutate   (...args) -> Promise<result | null>. null is failed.
-       loading  boolean
-*/
-
+// (asyncFn) -> { mutate, loading }, runs write and surfaces errors via notifications
 export const useMutation = (asyncFn) => {
     const [loading, setLoading] = useState(false)
     const { notify } = useNotifications()

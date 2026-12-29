@@ -2,9 +2,7 @@ import { Item } from '../../models/index.js'
 
 import { findThemeId, formatInZone } from './utilities.js'
 
-// (item, timeZone: string) -> the shape the model reads, times already local.
-// The id is here because titles repeat: a daily standup is four items with one
-// name, and nothing else tells them apart.
+// (item, timeZone: string) -> model-facing item object with localized times
 const shapeForModel = (item, timeZone) => {
     const base = { id: item._id, title: item.title, type: item.itemType, theme: item.theme?.name ?? null }
     const local = (value) => formatInZone(value, timeZone)

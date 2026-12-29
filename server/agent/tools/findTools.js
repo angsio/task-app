@@ -1,8 +1,6 @@
 import { embed } from '../useBedrock.js'
-import { matchTools } from '../useSupabase.js'
+import { matchTools } from '../toolIndex.js'
 
-// Changing either means updating metrics/eval/run.js and metrics/report.js,
-// which restate them to report against what production applies.
 const MIN_SIMILARITY = 0.13
 const MAX_MATCHES = 3
 

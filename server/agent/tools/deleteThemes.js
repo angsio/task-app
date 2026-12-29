@@ -23,7 +23,6 @@ export const deleteThemes = {
     run: async ({ names } = {}, ctx) => {
         const staged = []
 
-        // Every name in the batch, resolved against their board in one query.
         const themes = await findThemes(names, ctx)
 
         for (const name of names) {
@@ -35,8 +34,6 @@ export const deleteThemes = {
 
         const themeIds = staged.map(theme => theme._id)
 
-        // Read before the delete, because the client needs the items it is about
-        // to lose from its cache.
         const orphaned = await Item.find({ owner: ctx.owner, theme: { $in: themeIds } }).session(ctx.session).lean()
 
         await Theme.deleteMany({ owner: ctx.owner, _id: { $in: themeIds } }, { session: ctx.session })

@@ -8,27 +8,12 @@ const router = express.Router()
 const MODELS = { Task, Event, Reminder }
 
 // (req) -> { _id, owner }
-// Matching on the owner too means a stranger's id is simply "not found" rather
-// than someone else's item.
 const ownedBy = (req) => ({ _id: req.params.id, owner: req.user.id })
 
 // (body: object) -> object without `owner`
-// Ownership comes from the session, never the request, or a caller could hand
-// their item to somebody else.
 const withoutOwner = ({ owner, ...fields }) => fields
 
-/*
-  (themeId, owner) -> Promise<void>, throwing 400 when that theme is not theirs.
-
-  `owner` is taken from the session and can be trusted. `theme` is not: it comes
-  from the request body, so without this an item could be filed under a
-  stranger's theme. The item would still be the caller's, but list_items
-  populates the theme name, which would hand back a name from someone else's
-  board. Two different questions, two different sources, only one of them safe.
-
-  Skipped when the body does not mention a theme, so a PATCH of just a title
-  costs no extra query.
-*/
+// (themeId, owner) -> Promise<void>, throws 400 if theme does not belong to owner
 const assertOwnsTheme = async (themeId, owner) => {
     if (themeId === undefined) return
 

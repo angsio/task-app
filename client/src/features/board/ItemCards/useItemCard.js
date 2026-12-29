@@ -4,26 +4,7 @@ import { updateItem, deleteItem } from '../../../api'
 import { useMutation } from '../../../hooks'
 import { useItems } from '../../../data'
 
-/*
-  Everything every item card does regardless of its type: rename it, delete it,
-  and patch one of its own fields.
-
-  In:  item  the item document this card renders
-
-  Out: { renaming, startRename, submitRename, cancelRename, runDelete, patch, busy }
-       renaming      boolean, whether the title is being edited
-       startRename   () -> void
-       submitRename  (title: string) -> Promise<void>. An empty title cancels;
-                     a failed write keeps the field open with the user's text.
-       cancelRename  () -> void
-       runDelete     () -> Promise<void>
-       patch         (fields: object) -> Promise<void>, for the type-specific
-                     body: a deadline, a completed flag, a start time
-       busy          boolean, true while any of the above is in flight
-
-  Only the shared BEHAVIOUR lives here. Each card still writes its own layout
-  top to bottom, which is the readability the triplication was for.
-*/
+// (item) -> { renaming, startRename, submitRename, cancelRename, runDelete, patch, busy }
 export const useItemCard = (item) => {
     const [renaming, setRenaming] = useState(false)
 

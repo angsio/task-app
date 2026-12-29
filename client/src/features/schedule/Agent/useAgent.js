@@ -4,27 +4,9 @@ import { sendTurn } from '../../../api'
 import { useMutation } from '../../../hooks'
 import { useItems, useThemes } from '../../../data'
 
-// (doc) -> boolean, true for an item, false for a theme. Only items carry a
-// discriminator, so it says which cache a document belongs in.
 const isItem = (doc) => Boolean(doc.itemType)
 
-/*
-  The agent conversation.
-
-  In:  nothing. It reads the theme and item caches itself.
-
-  Out: { messages, pending, busy, ask, approve, decline }
-       messages  message[], the transcript so far
-       pending   action[], each { id, name, lines: string[] } awaiting a yes/no
-       busy      boolean, true while a turn is in flight
-       ask       (text: string) -> Promise<void>, send a prompt
-       approve   () -> Promise<void>, run the pending actions
-       decline   () -> Promise<void>, answer no; the agent carries on and says so
-
-  Anything the agent wrote comes back as `documents` and anything it deleted as
-  `removed`, each sorted into the shared theme and item caches, so the board
-  updates without a refetch and without disturbing this conversation.
-*/
+// () -> { messages, pending, busy, ask, approve, decline }, syncs agent mutations into local caches
 export const useAgent = () => {
     const [messages, setMessages] = useState([])
     const [pending, setPending] = useState([])

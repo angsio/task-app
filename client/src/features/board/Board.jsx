@@ -9,16 +9,12 @@ const styles = {
     error:  'text-danger',
 }
 
-// Shared by every theme with no items, so an empty column keeps the same array
-// between renders.
 const NONE = []
 
 export const Board = () => {
     const themes = useThemes()
     const items = useItems()
 
-    // One pass grouped by theme, rather than filtering the whole list once per
-    // column. Each column also keeps its array between renders.
     const byTheme = useMemo(() => {
         const groups = new Map()
 

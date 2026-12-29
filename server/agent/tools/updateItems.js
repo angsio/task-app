@@ -1,13 +1,9 @@
 import { findItems, findThemeIds, namedAs, changesText, timingProblem } from './utilities.js'
 
-// (changes: object) -> the same fields without the ones no update may touch.
-// Ownership comes from the session, never the model, or a call could hand an
-// item to somebody else. An item's id and kind are fixed for its lifetime.
+// (changes: object) -> object without immutable fields (owner, _id, itemType)
 const withoutFixed = ({ owner, _id, itemType, ...fields }) => fields
 
-// (doc, changes) -> string | null, the first field that is not on this item's
-// kind. A Task has no timeStart, and mongoose drops an unknown path in silence,
-// so without this the call would report a change it never made.
+// (doc, changes) -> string | null, first change key not on doc's schema
 const foreignField = (doc, changes) => Object.keys(changes).find(field => !doc.schema.path(field)) ?? null
 
 export const updateItems = {
@@ -55,8 +51,6 @@ export const updateItems = {
     run: async ({ items } = {}, ctx) => {
         const staged = []
 
-        // Every item named in the batch, and every theme they are being moved
-        // to, each resolved in one lookup rather than one per item.
         const found = await findItems(items, ctx)
         const themeIds = await findThemeIds(items.map(item => item.changes?.theme), ctx)
 

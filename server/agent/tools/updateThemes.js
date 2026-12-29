@@ -1,13 +1,9 @@
 import { findThemes, changesText } from './utilities.js'
 
-// (changes: object) -> the same fields without the ones no update may touch.
-// Ownership comes from the session, never the model, or a call could hand a
-// theme to somebody else. A theme's id is fixed for its lifetime.
+// (changes: object) -> object without immutable fields (owner, _id)
 const withoutFixed = ({ owner, _id, ...fields }) => fields
 
-// (doc, changes) -> string | null, the first field that is not on the theme.
-// Mongoose drops an unknown path in silence, so without this the call would
-// report a change it never made.
+// (doc, changes) -> string | null, first change key not on doc's schema
 const foreignField = (doc, changes) => Object.keys(changes).find(field => !doc.schema.path(field)) ?? null
 
 export const updateThemes = {
@@ -46,9 +42,6 @@ export const updateThemes = {
     run: async ({ themes } = {}, ctx) => {
         const staged = []
 
-        // The names being changed and the names being changed to, resolved in
-        // one query, so a rename onto a name already in use is caught before
-        // anything saves.
         const known = await findThemes(themes.flatMap(theme => [theme.name, theme.changes?.name]), ctx)
 
         for (const theme of themes) {
@@ -68,8 +61,6 @@ export const updateThemes = {
                 const clash = known.get(renamed.toLowerCase())
                 if (clash && !clash._id.equals(doc._id)) return { reply: { error: `A theme named "${renamed}" already exists.` } }
 
-                // The new name counts as in use, so a batch cannot rename two
-                // themes to the same thing.
                 known.set(renamed.toLowerCase(), doc)
                 changes.name = renamed
             }

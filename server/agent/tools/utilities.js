@@ -4,20 +4,13 @@ import { Theme, Item } from '../../models/index.js'
 
 const SERVER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
-// (text: string) -> the same text with every regex-special character escaped,
-// so a name like "Work (Q3)" matches itself rather than reading as a pattern.
+// (text: string) -> string, escapes regex metacharacters
 const escapeRegexChars = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// (name: string) -> RegExp matching that whole name and nothing else, any case
+// (name: string) -> RegExp, case-insensitive exact match
 export const exactNameRegex = (name) => new RegExp(`^${escapeRegexChars(name.trim())}$`, 'i')
 
-/*
-  Resolve many theme names at once, in one query.
-
-  In:  names  string[], as the model wrote them. Duplicates and blanks are fine
-       ctx    the tool context, { owner, session }
-  Out: Promise<Map<string, theme>>, keyed by lowercased name
-*/
+// (names: string[], ctx) -> Promise<Map<string, theme>>, keyed by lowercased name
 export const findThemes = async (names, { owner, session }) => {
     const wanted = [...new Set(names.map(name => name?.trim()).filter(Boolean))]
     if (!wanted.length) return new Map()
@@ -35,28 +28,13 @@ export const findThemeIds = async (names, ctx) => {
 }
 
 // (name: string, ctx) -> Promise<ObjectId | null>
-// Scoped to the owner, so a name only ever resolves within their board.
 export const findThemeId = async (name, { owner, session }) => {
     const theme = await Theme.findOne({ name: exactNameRegex(name), owner }).session(session).lean()
 
     return theme?._id ?? null
 }
 
-/*
-  Resolve many item locators at once, for the tools that change or remove
-  something already on the schedule.
-
-  In:  locators  { title, id?, itemType?, theme? }[], as the model wrote them.
-                 An id settles it outright; without one the title has to be
-                 unique once type and theme have narrowed it
-       ctx       the tool context, { owner, session }
-  Out: Promise<({ doc } | { error })[]>, one entry per locator, in order.
-       An entry is an error when the theme does not exist, when nothing is
-       called that, or when the title still matches more than one item
-
-  Two queries however long the batch is. Every item comes back scoped to the
-  owner, so neither a title nor an id resolves outside their own schedule.
-*/
+// (locators, ctx) -> Promise<({ doc } | { error })[]>, resolves item locators for owner
 export const findItems = async (locators, ctx) => {
     const titles = [...new Set(locators.map(locator => locator.title?.trim()).filter(Boolean))]
     const ids = [...new Set(locators.map(locator => locator.id).filter(isValidObjectId))]
@@ -70,7 +48,6 @@ export const findItems = async (locators, ctx) => {
         ? await Item.find({ owner: ctx.owner, $or: wanted }).session(ctx.session)
         : []
 
-    // Grouped in one pass, rather than filtering the whole list once per locator.
     const byId = new Map(found.map(item => [String(item._id), item]))
     const byTitle = new Map()
     for (const item of found) {
@@ -112,9 +89,7 @@ export const namedAs = ({ title, itemType, theme }) => {
     return qualifiers.length ? `${title} (${qualifiers.join(' ')})` : title
 }
 
-// (zone: string | undefined) -> string, an IANA name like 'America/Toronto'
-// Falls back to the server's zone when the browser sends none, or sends one
-// Intl does not recognise.
+// (zone?: string) -> string, valid IANA timezone or SERVER_ZONE fallback
 export const resolveTimeZone = (zone) => {
     if (!zone) return SERVER_ZONE
 
@@ -127,9 +102,6 @@ export const resolveTimeZone = (zone) => {
 }
 
 // (value: string | Date | null, timeZone: string) -> string | null
-// Reads like "Tue, Jul 30, 2026, 5:00 PM EDT". The weekday is named because the
-// model cannot reliably work one out from a date, and asks like "every weekday
-// until Friday" turn on it.
 export const formatInZone = (value, timeZone) => {
     if (!value) return null
 
@@ -147,22 +119,14 @@ export const formatInZone = (value, timeZone) => {
 
 const TIME_FIELDS = new Set(['deadline', 'timeStart', 'timeEnd', 'reminderTime'])
 
-// (changes: object, timeZone: string) -> string, the fields an update would set,
-// times in words. Reads like "title to Gym, timeStart to Jul 30, 2026, 5:00 PM EDT".
+// (changes: object, timeZone: string) -> string, human-readable summary of field updates
 export const changesText = (changes = {}, timeZone) => Object.entries(changes)
     .map(([field, value]) => `${field} to ${TIME_FIELDS.has(field) ? formatInZone(value, timeZone) : value}`)
     .join(', ')
 
 const REQUIRED_BY_TYPE = { Event: ['timeStart', 'timeEnd'], Reminder: ['reminderTime'] }
 
-/*
-  (fields, where: string) -> string | null, what is wrong with an item's timing.
-
-  A tool spec cannot say "reminderTime is required, but only when itemType is
-  Reminder", so the fields each kind needs are checked here instead. Without
-  this a Reminder with no time passes its spec, and the user is shown a
-  confirmation with "null" where the time should be.
-*/
+// (fields, where: string) -> string | null, validates type-specific timing fields
 export const timingProblem = (fields, where) => {
     const missing = (REQUIRED_BY_TYPE[fields.itemType] ?? []).find(field => !fields[field])
     if (missing) return `${where}.${missing} is required for ${fields.itemType} items and was missing`
